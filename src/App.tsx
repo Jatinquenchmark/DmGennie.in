@@ -26,7 +26,7 @@ import NotFound from './pages/NotFound'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
-import { Toaster } from './components/ui/sonner'
+import { Toaster } from './lib/toast'
 
 function HomePage() {
   const { session } = useAuth();
@@ -89,7 +89,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Toaster richColors />
+        <Toaster />
         <ReferralCodeTracker />
         <Routes>
           <Route path="/" element={<HomePage />} />

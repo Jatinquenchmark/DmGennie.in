@@ -19,9 +19,9 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowLeft, Save, Loader2, Link2, AlertTriangle, CircleHelp } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
-import { Switch } from "@/components/ui/switch";
+import SquishSwitch from "@/components/SquishSwitch";
 import { useAuthFetch } from "@/lib/useAuthFetch";
 import { usePageTour, startTour } from "@/lib/usePageTour";
 import { BLOCKS, DND_MIME, type BlockType, type FlowNodeData } from "./flowTypes";
@@ -282,7 +282,7 @@ function Builder() {
         </button>
 
         <label className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
-          <Switch checked={enabled} onCheckedChange={setEnabled} />
+          <SquishSwitch checked={enabled} onChange={setEnabled} ariaLabel="Flow enabled" />
           {enabled ? "Live" : "Draft"}
         </label>
         <button data-tour="fb-save" onClick={save} disabled={saving} className="flex items-center gap-1.5 rounded-control bg-brand px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-hover disabled:opacity-60">

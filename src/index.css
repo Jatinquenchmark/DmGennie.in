@@ -502,3 +502,24 @@ html {
 .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: rgb(var(--card)); }
 .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: rgb(var(--card)); }
 .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: rgb(var(--card)); }
+
+/* react-bits components (src/components/*.jsx) take colors as props; these feed them so
+   they follow light/dark. Dark values match the dashboard navy above. */
+:root {
+  --ui-surface: #ffffff;
+  --ui-raised: #ffffff;
+  --ui-track: #e2e8f0;
+  --ui-highlight: #f1f5f9;
+  --ui-ink: #0f172a;
+  --ui-ink-muted: #64748b;
+  --ui-border: #e2e8f0;
+}
+.dark {
+  --ui-surface: #161d2e;
+  --ui-raised: #1b2233;
+  --ui-track: #232c40;
+  --ui-highlight: #2a3450;
+  --ui-ink: #e2e8f0;
+  --ui-ink-muted: #94a3b8;
+  --ui-border: #2a3450;
+}

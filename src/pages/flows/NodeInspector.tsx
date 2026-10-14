@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { ContentPicker, type MediaItem } from "./ContentPicker";
+import GlideSelect from "@/components/GlideSelect";
 
 export interface BuilderMedia {
   connected: boolean;
@@ -103,17 +104,14 @@ function Field({
     return (
       <div>
         {label}
-        <select
+        <GlideSelect
+          className="glide-select--block"
+          options={field.options ?? []}
           value={String(value ?? field.options?.[0] ?? "")}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-10 w-full rounded-control border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          {field.options?.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt}
-            </option>
-          ))}
-        </select>
+          onChange={(v: string) => onChange(v)}
+          size="lg"
+          ariaLabel={field.label}
+        />
       </div>
     );
   }

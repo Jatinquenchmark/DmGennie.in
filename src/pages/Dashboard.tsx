@@ -1,17 +1,16 @@
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { ErrorState, SkeletonCard } from "@/components/Loading";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Drawer } from "@/components/ui/drawer";
 import { supabase } from "@/lib/supabase";
 import { detectCurrency, formatPrice, type Currency } from "@/lib/utils";
 import { usePageTour, startTour } from "@/lib/usePageTour";
 import { openProSubscriptionCheckout } from "@/lib/razorpayCheckout";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "framer-motion";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
     Activity,
     AlertCircle,
@@ -26,6 +25,7 @@ import {
     ChevronLeft,
     ChevronRight,
     ChevronDown,
+    ChevronsUpDown,
     CircleHelp,
     ClipboardList,
     Clock,
@@ -83,6 +83,12 @@ import {
     YAxis,
 } from "recharts";
 import { BrandMark } from "@/components/BrandMark";
+import Stepper, { Step } from "@/components/Stepper";
+import SquishSwitch from "@/components/SquishSwitch";
+import GlideSelect from "@/components/GlideSelect";
+import HoldButton from "@/components/HoldButton";
+import StaggeredMenu from "@/components/StaggeredMenu";
+import RubberSegment from "@/components/RubberSegment";
 
 interface Trigger {
     id: number;
@@ -590,7 +596,7 @@ const navItems: Array<{ key: Tab; label: string; icon: ReactNode }> = [
     { key: "help", label: "Help", icon: <CircleHelp className="h-4 w-4" /> },
 ];
 
-// One feedback channel for the whole dashboard (sonner's <Toaster /> is mounted in App).
+// One feedback channel for the whole app (src/lib/toast: SwipeToast, <Toaster /> mounted in App).
 // ponytail: tone is read from the wording so the ~60 call sites stay one-liners; call
 // toast.error/success directly where a message doesn't fit the pattern.
 function notify(message: string) {
@@ -1262,7 +1268,7 @@ export default function Dashboard({ preview = false }: { preview?: boolean } = {
                 </div>
             </header>
 
-            <div className="mx-auto w-full max-w-[1720px] p-3 sm:p-4 xl:p-5 lg:flex lg:gap-5">
+            <div className="lg:flex">
                 <Sidebar
                     activeTab={tab}
                     connected={connected}
@@ -1282,7 +1288,7 @@ export default function Dashboard({ preview = false }: { preview?: boolean } = {
                     onUpgrade={openUpgradeModal}
                 />
 
-                <main className="mt-3 min-w-0 flex-1 overflow-x-hidden lg:mt-0">
+                <main className="min-w-0 flex-1 overflow-x-hidden p-3 sm:p-4 xl:p-5">
                     <div className="mx-auto w-full max-w-[1400px] space-y-4">
                         <AnimatePresence mode="wait">
                             <motion.div
@@ -1435,9 +1441,9 @@ export default function Dashboard({ preview = false }: { preview?: boolean } = {
 
 function DashboardLoadingState() {
     return (
-        <div className="dmg-dash min-h-screen overflow-x-hidden bg-slate-100 p-3 text-slate-950 sm:p-4 xl:p-5">
-            <div className="mx-auto flex w-full max-w-[1720px] gap-5">
-                <aside className="hidden h-[calc(100vh-2rem)] w-[272px] shrink-0 rounded-panel border border-slate-200 bg-white p-5 shadow-raised lg:block">
+        <div className="dmg-dash min-h-screen overflow-x-hidden bg-slate-100 text-slate-950">
+            <div className="flex w-full">
+                <aside className="hidden h-screen w-[272px] shrink-0 border-r border-slate-200 bg-white p-5 lg:block">
                     <div className="flex items-center gap-3">
                         <div className="dmgenie-shimmer h-11 w-11 rounded-card" />
                         <div className="space-y-2">
@@ -1469,7 +1475,7 @@ function DashboardLoadingState() {
                     </div>
                 </aside>
 
-                <main className="min-w-0 flex-1 lg:ml-0" role="status" aria-label="Loading your dashboard">
+                <main className="min-w-0 flex-1 p-3 sm:p-4 xl:p-5" role="status" aria-label="Loading your dashboard">
                     <div className="mx-auto w-full max-w-[1400px] space-y-4">
                         <section className="rounded-card border border-white bg-white p-4 shadow-raised">
                             <div className="dmgenie-shimmer h-7 w-64 max-w-full rounded-full" />
@@ -1589,6 +1595,8 @@ function Sidebar({
     // Collapse only applies at lg+ (mobile always renders the full stacked card).
     const hideOnCollapse = collapsed ? "lg:hidden" : "";
 
+    const accountName = session?.user?.user_metadata?.full_name || session?.user?.email?.split("@")[0] || handle;
+
     return (
         <>
             {/* Mobile drawer backdrop */}
@@ -1600,11 +1608,12 @@ function Sidebar({
                     className="fixed inset-0 z-[55] cursor-default bg-slate-900/40 backdrop-blur-sm lg:hidden"
                 />
             )}
+            {/* Layout ported from Untitled UI's sidebar-navigation-base: flush rail, brand on top,
+                nav list, then feature card + account card pinned to the bottom. */}
             <aside className={cx(
-                // Mobile: off-canvas drawer. Desktop (lg+): sticky in-flow rail, width toggles on collapse.
-                // overflow-y-auto scrolls the mobile drawer; lg:overflow-visible on desktop so the
-                // profile flyout (opens left-full, outside the rail) isn't clipped.
-                "fixed inset-y-0 left-0 z-[60] w-[288px] max-w-[85vw] overflow-y-auto rounded-r-card border-r border-slate-200 bg-white shadow-overlay transition-transform duration-300 lg:sticky lg:inset-y-auto lg:left-auto lg:top-4 lg:z-30 lg:h-[calc(100vh-2rem)] lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:overflow-visible lg:rounded-panel lg:border lg:border-white lg:shadow-overlay lg:transition-[width] lg:duration-300",
+                // Mobile: off-canvas drawer. Desktop (lg+): flush sticky rail; width toggles on collapse.
+                // lg:overflow-visible so the account menu (beside the rail when collapsed) isn't clipped.
+                "fixed inset-y-0 left-0 z-[60] w-[288px] max-w-[85vw] overflow-y-auto border-r border-slate-200 bg-white shadow-overlay transition-transform duration-300 lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:overflow-visible lg:shadow-none lg:transition-[width] lg:duration-300",
                 mobileOpen ? "translate-x-0" : "-translate-x-full",
                 collapsed ? "lg:w-[76px] lg:max-w-[76px]" : "lg:w-[272px] lg:max-w-[272px]"
             )}>
@@ -1613,7 +1622,7 @@ function Sidebar({
                 onClick={onToggleCollapse}
                 aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                 title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                className="absolute right-0 top-7 z-50 hidden h-6 w-6 translate-x-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-rest transition hover:text-brand lg:flex"
+                className="absolute right-0 top-6 z-50 hidden h-6 w-6 translate-x-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-rest transition hover:text-brand lg:flex"
             >
                 {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
             </button>
@@ -1625,104 +1634,39 @@ function Sidebar({
             >
                 <X className="h-4 w-4" />
             </button>
-            <div className="flex h-full min-h-0 flex-col p-3.5">
-                <Link to="/" className={cx("mb-3 flex items-center gap-2.5 rounded-card px-1 py-0.5", collapsed && "lg:justify-center lg:px-0")}>
-                    <BrandMark size={36} className="shrink-0" />
+            <div className="flex h-full min-h-0 flex-col">
+                <Link to="/" className={cx("flex items-center gap-2.5 px-5 pt-5", collapsed && "lg:justify-center lg:px-0")}>
+                    <BrandMark size={32} className="shrink-0" />
                     <span className={hideOnCollapse}>
-                        <span className="block text-[18px] font-black leading-5 tracking-tight text-slate-900">DMGennie</span>
+                        <span className="block text-[17px] font-black leading-5 tracking-tight text-slate-900">DMGennie</span>
                         <span className="mt-0.5 block text-[9px] font-black uppercase tracking-[0.18em] text-slate-400">Creator Dashboard</span>
                     </span>
                 </Link>
 
-                <div className="relative mb-3">
-                    <button
-                        type="button"
-                        onClick={() => setProfilePanelOpen((open) => !open)}
-                        title={collapsed ? (session?.user?.user_metadata?.full_name || session?.user?.email || handle) : undefined}
-                        className={cx("w-full rounded-card border border-slate-200 bg-slate-50 px-2.5 py-2 text-left shadow-rest transition hover:border-brand/25 hover:bg-white", collapsed && "lg:px-1.5")}
-                    >
-                        <div className={cx("flex items-center gap-2.5", collapsed && "lg:justify-center lg:gap-0")}>
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-black text-white">
-                                {handle.replace("@", "").charAt(0).toUpperCase() || "D"}
-                            </div>
-                            <div className={cx("min-w-0 flex-1", hideOnCollapse)}>
-                                <div className="flex min-w-0 items-center gap-1.5 leading-4">
-                                    <span className="truncate text-[13px] font-black leading-4 text-slate-900">{session?.user?.user_metadata?.full_name || session?.user?.email?.split('@')[0] || handle}</span>
-                                    <span
-                                        title={connected ? "Connected" : "Disconnected"}
-                                        className={cx(
-                                            "flex h-5 w-5 shrink-0 items-center justify-center rounded-full ring-1 transition",
-                                            connected ? "bg-emerald-50 text-emerald-600 ring-emerald-100" : "bg-rose-50 text-rose-600 ring-rose-100"
-                                        )}
-                                    >
-                                        <Power className="h-3.5 w-3.5 stroke-[3]" />
-                                    </span>
-                                </div>
-                                <div className="truncate text-[11px] font-bold leading-4 text-slate-500">{session?.user?.email}</div>
-                            </div>
-                            <ChevronDown className={cx("h-4 w-4 shrink-0 text-slate-400 transition", profilePanelOpen && "rotate-180", hideOnCollapse)} />
-                        </div>
-                    </button>
-
-                    {profilePanelOpen && (
-                        <>
-                            <button type="button" aria-hidden className="fixed inset-0 z-40 cursor-default" onClick={() => setProfilePanelOpen(false)} />
-                            <div className="absolute left-full top-0 z-50 ml-2 w-60 overflow-hidden rounded-card border border-slate-100 bg-white p-1.5 shadow-raised">
-                                <button
-                                    type="button"
-                                    onClick={() => { setProfilePanelOpen(false); onNavigate("settings"); }}
-                                    className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] font-bold text-slate-900 transition hover:bg-slate-50"
-                                >
-                                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-50 text-slate-600"><User className="h-4 w-4" /></span>
-                                    View profile
-                                </button>
-                                {connected ? (
-                                    <div className="flex w-full items-center justify-between gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] font-bold text-slate-900">
-                                        <span className="flex items-center gap-2.5">
-                                            <span className={cx("flex h-7 w-7 items-center justify-center rounded-full", botEnabled ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-400")}><Power className="h-4 w-4" /></span>
-                                            Automations {botEnabled ? "on" : "off"}
-                                        </span>
-                                        <ToggleSwitch active={botEnabled} onClick={onToggleBot} />
-                                    </div>
-                                ) : (
-                                    <button
-                                        type="button"
-                                        onClick={() => { setProfilePanelOpen(false); onConnect(); }}
-                                        className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] font-bold text-slate-900 transition hover:bg-slate-50"
-                                    >
-                                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-brand"><Instagram className="h-4 w-4" /></span>
-                                        Add Instagram account
-                                    </button>
-                                )}
-                            </div>
-                        </>
-                    )}
-                </div>
-
-                <nav data-tour="sidebar-nav" className="grid min-h-0 flex-1 content-start gap-1.5 pr-1">
-                    {navItems.map((item) => (
-                        <button
-                            key={item.key}
-                            data-tour={`nav-${item.key}`}
-                            onClick={() => onNavigate(item.key)}
-                            title={collapsed ? item.label : undefined}
-                            className={cx(
-                                "flex min-h-[38px] w-full items-center gap-2.5 rounded-full px-3 text-left text-[14px] font-black transition-all",
-                                collapsed && "lg:justify-center lg:px-0",
-                                activeTab === item.key
-                                    ? "bg-slate-900 text-white shadow-rest"
-                                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                            )}
-                        >
-                            <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-full", activeTab === item.key ? "bg-white/10 text-white" : "bg-slate-100 text-slate-600")}>
-                                {item.icon}
-                            </span>
-                            <span className={hideOnCollapse}>{item.label}</span>
-                        </button>
-                    ))}
+                <nav data-tour="sidebar-nav" aria-label="Dashboard" className={cx("min-h-0 flex-1 overflow-y-auto px-3 pt-5", collapsed && "lg:px-2")}>
+                    <RubberSegment
+                        orientation="vertical"
+                        aria-label="Dashboard pages"
+                        items={navItems.map((item) => ({
+                            value: item.key,
+                            icon: <span className="flex h-5 w-5 shrink-0 items-center justify-center">{item.icon}</span>,
+                            label: <span className={hideOnCollapse}>{item.label}</span>,
+                            attrs: { "data-tour": `nav-${item.key}`, title: collapsed ? item.label : undefined },
+                        }))}
+                        value={activeTab}
+                        onChange={(key: Tab) => onNavigate(key)}
+                        trackColor="transparent"
+                        thumbColor="var(--ui-highlight)"
+                        textColor="var(--ui-ink-muted)"
+                        activeTextColor="var(--ui-ink)"
+                        size="lg"
+                        radius={10}
+                        inset={0}
+                        className={cx("sidebar-nav", collapsed && "sidebar-nav--collapsed")}
+                    />
                 </nav>
 
-                <div className="mt-2 space-y-1.5">
+                <div className={cx("mt-auto space-y-3 px-3 pb-4 pt-3", collapsed && "lg:px-2")}>
                     <div className={hideOnCollapse}>
                         <SidebarPlanCompact usage={usage} accountPlan={accountPlan} proOffer={proOffer} onUpgrade={onUpgrade} />
                     </div>
@@ -1747,6 +1691,69 @@ function Sidebar({
                             <LogOut className="h-4 w-4" /> <span className={hideOnCollapse}>Logout</span>
                         </button>
                         <ThemeToggle className="h-9 w-9 shrink-0" />
+                    </div>
+
+                    {/* Account card (Untitled UI NavAccountCard pattern); its menu opens upward. */}
+                    <div className="relative border-t border-slate-200 pt-3">
+                        <button
+                            type="button"
+                            onClick={() => setProfilePanelOpen((open) => !open)}
+                            aria-expanded={profilePanelOpen}
+                            title={collapsed ? accountName : undefined}
+                            className={cx("w-full rounded-card border border-slate-200 bg-white px-2.5 py-2 text-left transition hover:bg-slate-50", collapsed && "lg:border-0 lg:px-0")}
+                        >
+                            <div className={cx("flex items-center gap-2.5", collapsed && "lg:justify-center lg:gap-0")}>
+                                <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-black text-white">
+                                    {handle.replace("@", "").charAt(0).toUpperCase() || "D"}
+                                    <span
+                                        title={connected ? "Instagram connected" : "Instagram disconnected"}
+                                        className={cx("absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white", connected ? "bg-emerald-500" : "bg-rose-500")}
+                                    />
+                                </div>
+                                <div className={cx("min-w-0 flex-1", hideOnCollapse)}>
+                                    <div className="truncate text-[13px] font-black leading-4 text-slate-900">{accountName}</div>
+                                    <div className="truncate text-[11px] font-bold leading-4 text-slate-500">{session?.user?.email}</div>
+                                </div>
+                                <ChevronsUpDown className={cx("h-4 w-4 shrink-0 text-slate-400", hideOnCollapse)} />
+                            </div>
+                        </button>
+
+                        {profilePanelOpen && (
+                            <>
+                                <button type="button" aria-hidden className="fixed inset-0 z-40 cursor-default" onClick={() => setProfilePanelOpen(false)} />
+                                <div className={cx(
+                                    "absolute bottom-full left-0 z-50 mb-2 w-full min-w-60 overflow-hidden rounded-card border border-slate-100 bg-white p-1.5 shadow-raised",
+                                    collapsed && "lg:bottom-0 lg:left-full lg:mb-0 lg:ml-2 lg:w-60"
+                                )}>
+                                    <button
+                                        type="button"
+                                        onClick={() => { setProfilePanelOpen(false); onNavigate("settings"); }}
+                                        className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] font-bold text-slate-900 transition hover:bg-slate-50"
+                                    >
+                                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-50 text-slate-600"><User className="h-4 w-4" /></span>
+                                        View profile
+                                    </button>
+                                    {connected ? (
+                                        <div className="flex w-full items-center justify-between gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] font-bold text-slate-900">
+                                            <span className="flex items-center gap-2.5">
+                                                <span className={cx("flex h-7 w-7 items-center justify-center rounded-full", botEnabled ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-400")}><Power className="h-4 w-4" /></span>
+                                                Automations {botEnabled ? "on" : "off"}
+                                            </span>
+                                            <ToggleSwitch active={botEnabled} onClick={onToggleBot} label="Automations on or off" />
+                                        </div>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => { setProfilePanelOpen(false); onConnect(); }}
+                                            className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] font-bold text-slate-900 transition hover:bg-slate-50"
+                                        >
+                                            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-brand"><Instagram className="h-4 w-4" /></span>
+                                            Add Instagram account
+                                        </button>
+                                    )}
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
@@ -2376,9 +2383,9 @@ function QuickDock({ activity, onNavigate }: { activity: LogEntry[]; onNavigate:
             >
                 <button
                     type="button"
-                    onClick={() => { if (!dragged.current) setOpen(true); }}
+                    data-sm-ignore
+                    onClick={() => { if (!dragged.current) setOpen((wasOpen) => !wasOpen); }}
                     aria-label="Recent activity"
-                    aria-haspopup="dialog"
                     aria-expanded={open}
                     className="relative flex h-9 items-center gap-2 rounded-control px-3 text-[12px] font-black text-white transition hover:bg-white/10"
                 >
@@ -2392,54 +2399,46 @@ function QuickDock({ activity, onNavigate }: { activity: LogEntry[]; onNavigate:
                 </button>
             </motion.div>
 
-            <Drawer
+            {/* Activity opens a StaggeredMenu panel; this dock button is its trigger (data-sm-ignore). */}
+            <StaggeredMenu
+                className="sm-activity dmg-dash"
+                isFixed
+                position="right"
                 open={open}
-                onOpenChange={setOpen}
-                side="right"
-                width={380}
-                title="Recent activity"
-                description={`${formatActivityCount(activity.length)} events`}
-                // dmg-dash pulls in the dashboard dark-mode overrides (src/index.css) for the
-                // portaled rows; the bg override keeps the panel on the dashboard's navy, not stone.
-                className="dmg-dash dark:!bg-slate-900"
+                onMenuClose={() => setOpen(false)}
+                colors={["rgb(var(--brand-soft))", "rgb(var(--brand))"]}
+                accentColor="rgb(var(--brand))"
+                displayItemNumbering={false}
+                displaySocials={false}
+                title={`Recent activity · ${formatActivityCount(activity.length)} events`}
+                emptyLabel="No recent activity yet."
+                items={activity.map((item) => ({
+                    key: item.id,
+                    onClick: goToInbox,
+                    ariaLabel: `${item.status === "sent" ? "DM sent" : "Failed DM"} to ${item.user}`,
+                    label: (
+                        <>
+                            <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-full", item.status === "sent" ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600")}>
+                                {item.status === "sent" ? <Send className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate font-black">{item.status === "sent" ? "DM sent" : "Failed DM"} to {item.user}</span>
+                                <span className="block truncate text-[11px] font-semibold text-slate-500">Trigger: <span className="font-black text-slate-700">{item.trigger || item.keyword}</span></span>
+                            </span>
+                            <span className="shrink-0 text-[10px] font-bold text-slate-400">{item.time}</span>
+                        </>
+                    ),
+                }))}
                 footer={
                     <button
                         type="button"
                         onClick={goToInbox}
-                        className="h-9 w-full rounded-control bg-slate-900 text-[12px] font-black text-white transition hover:bg-slate-800"
+                        className="mt-auto h-9 w-full shrink-0 rounded-control bg-slate-900 text-[12px] font-black text-white transition hover:bg-slate-800"
                     >
                         View inbox
                     </button>
                 }
-            >
-                {activity.length ? (
-                    <ul className="-mx-2 space-y-1.5">
-                        {activity.map((item) => (
-                            <li key={item.id}>
-                                <button
-                                    type="button"
-                                    onClick={goToInbox}
-                                    className="flex w-full items-start gap-2.5 rounded-control border border-transparent bg-white px-2.5 py-2 text-left transition hover:border-slate-100 hover:bg-slate-50"
-                                >
-                                    <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-full", item.status === "sent" ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600")}>
-                                        {item.status === "sent" ? <Send className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
-                                    </span>
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[12px] font-black text-slate-900">{item.status === "sent" ? "DM sent" : "Failed DM"} to {item.user}</p>
-                                        <p className="truncate text-[11px] font-semibold text-slate-500">Trigger: <span className="font-black text-slate-700">{item.trigger || item.keyword}</span></p>
-                                    </div>
-                                    <span className="shrink-0 text-[10px] font-bold text-slate-400">{item.time}</span>
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
-                ) : (
-                    <div className="px-3 py-6 text-center">
-                        <Activity className="mx-auto h-5 w-5 text-slate-300" />
-                        <p className="mt-2 text-[12px] font-bold text-slate-500">No recent activity yet.</p>
-                    </div>
-                )}
-            </Drawer>
+            />
         </>
     );
 }
@@ -3503,10 +3502,19 @@ function AutomationBuilder({
 
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(340px,380px)] xl:gap-10">
                 <div className="space-y-4" onClickCapture={() => markTouched(step)} onFocusCapture={() => markTouched(step)}>
-                    <BuilderStepIndicator step={step} onStep={goToStep} />
                     <StepHint text={stepHint(step)} valid={stepIsValid(step)} />
 
-                    {step === 1 && (<div className="space-y-4">
+                    <Stepper
+                        step={step}
+                        onStepChange={goToStep}
+                        stepLabels={BUILDER_STEPS}
+                        backButtonText={<><ArrowRight className="h-4 w-4 rotate-180" /> Back</>}
+                        nextButtonText={<>Continue <ArrowRight className="h-4 w-4" /></>}
+                        completeButtonText={saving ? "Saving..." : <><Check className="h-4 w-4" /> Launch Automation</>}
+                        // Overrides Stepper's own advance: handleContinue validates, then moves or launches.
+                        nextButtonProps={{ onClick: handleContinue, disabled: saving, "data-ready": nextShouldPulse ? "" : undefined }}
+                    >
+                    <Step><div className="space-y-4">
                     {/* Trigger selection */}
                     <BuilderCard title="What starts this automation?" subtitle="Pick the Instagram action that kicks off your flow.">
                         {changingTrigger ? (
@@ -3642,9 +3650,9 @@ function AutomationBuilder({
                             <p className="mx-auto mt-1.5 max-w-sm text-sm font-semibold leading-6 text-slate-500">Choose what starts your automation above. The rest of the setup appears once you select a trigger.</p>
                         </div>
                     )}
-                    </div>)}
+                    </div></Step>
 
-                    {step === 2 && (<div className="space-y-4">
+                    <Step><div className="space-y-4">
                     {/* Keyword config */}
                     {keywordRequired && (
                         <BuilderCard title="Which keywords should trigger it?" subtitle="Add the words people will send. Tap a suggestion or type your own.">
@@ -3671,9 +3679,9 @@ function AutomationBuilder({
                         </BuilderCard>
                     )}
 
-                    </div>)}
+                    </div></Step>
 
-                    {step === 3 && (<div className="space-y-4">
+                    <Step><div className="space-y-4">
                     {/* Welcome DM */}
                     <BuilderCard title="Welcome DM" subtitle="The first message people receive. Leave it on for a friendly opener.">
                         <div className="mb-3 flex items-center justify-between gap-3">
@@ -3782,9 +3790,9 @@ function AutomationBuilder({
                         </div>
                     </BuilderCard>
 
-                    </div>)}
+                    </div></Step>
 
-                    {step === 4 && (
+                    <Step>
                         <div className="space-y-4">
                             <BuilderCard title="Review & launch" subtitle="A quick summary before it goes live.">
                                 <div className="space-y-2.5">
@@ -3796,16 +3804,8 @@ function AutomationBuilder({
                                 </div>
                             </BuilderCard>
                         </div>
-                    )}
-
-                    <WizardNav
-                        step={step}
-                        maxStep={maxStep}
-                        nextPulses={nextShouldPulse}
-                        onBack={() => goToStep(step - 1)}
-                        onNext={handleContinue}
-                        busy={saving}
-                    />
+                    </Step>
+                    </Stepper>
                 </div>
 
                 <InstagramDmPreview
@@ -4125,10 +4125,14 @@ function TriggerOptionButton({ option, selected, onClick }: { option: { type: st
 }
 
 function ProToggleCard({ icon, title, copy, active, locked, onToggle }: { icon: ReactNode; title: string; copy: string; active: boolean; locked: boolean; onToggle: () => void }) {
+    const id = useId();
+    // Locked: the whole card is a button that opens the upgrade. Unlocked: a <label> for the switch.
+    const Row = locked ? "button" : "label";
     return (
-        <button
-            onClick={onToggle}
+        <Row
+            {...(locked ? { type: "button" as const, onClick: onToggle } : { htmlFor: id })}
             className={cx(
+                "cursor-pointer",
                 "flex w-full items-center gap-3 rounded-card border p-3 text-left transition",
                 locked ? "border-gold/70 bg-[#FFFDF6] hover:bg-[#FFF9E8]" : active ? "border-brand/25 bg-brand-soft" : "border-slate-100 bg-slate-50 hover:bg-white"
             )}
@@ -4138,10 +4142,8 @@ function ProToggleCard({ icon, title, copy, active, locked, onToggle }: { icon: 
                 <span className="flex items-center gap-2 text-sm font-black text-slate-900">{title}{locked && <SmallBadge label="Pro" tone="gold" />}</span>
                 <span className="block text-xs font-semibold text-slate-500">{copy}</span>
             </span>
-            {locked ? <Lock className="h-4 w-4 shrink-0 text-gold-deep" /> : (
-                <span className={cx("h-6 w-11 shrink-0 rounded-full p-0.5 transition", active ? "bg-brand" : "bg-slate-200")}><span className={cx("block h-5 w-5 rounded-full bg-white shadow-rest transition", active && "translate-x-5")} /></span>
-            )}
-        </button>
+            {locked ? <Lock className="h-4 w-4 shrink-0 text-gold-deep" /> : <ToggleSwitch id={id} active={active} onClick={onToggle} label={title} />}
+        </Row>
     );
 }
 
@@ -4294,29 +4296,7 @@ function AutomationSuccessModal({ onClose }: { onClose: () => void }) {
     );
 }
 
-function BuilderStepIndicator({ step, onStep }: { step: number; onStep: (step: number) => void }) {
-    const steps = ["Trigger & content", "Keywords", "Final DM", "Review"];
-    return (
-        <section className="rounded-card border border-white bg-white p-3 shadow-raised">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex flex-wrap gap-2">
-                    {steps.map((item, index) => {
-                        const number = index + 1;
-                        const active = step === number;
-                        const done = step > number;
-                        return (
-                            <button key={item} onClick={() => onStep(number)} className={cx("inline-flex h-10 items-center gap-2 rounded-full px-3 text-xs font-black transition", active ? "bg-brand text-white" : done ? "bg-emerald-50 text-emerald-700" : "bg-slate-50 text-slate-500 hover:bg-slate-100")}>
-                                <span className={cx("flex h-5 w-5 items-center justify-center rounded-full", active ? "bg-white/20" : done ? "bg-emerald-100" : "bg-white")}>{done ? <Check className="h-3.5 w-3.5" /> : number}</span>
-                                {item}
-                            </button>
-                        );
-                    })}
-                </div>
-                <span className="inline-flex h-8 w-fit items-center rounded-full bg-slate-50 px-3 text-xs font-black text-slate-500">{step}/4</span>
-            </div>
-        </section>
-    );
-}
+const BUILDER_STEPS = ["Trigger & content", "Keywords", "Final DM", "Review"];
 
 // Item 8: a box that tells the user what the current step needs next.
 function StepHint({ text, valid }: { text: string; valid: boolean }) {
@@ -4324,23 +4304,6 @@ function StepHint({ text, valid }: { text: string; valid: boolean }) {
         <div className={cx("flex items-center gap-2 rounded-control border px-3.5 py-2.5 text-sm font-black transition", valid ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-700")}>
             {valid ? <Check className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
             <span>{text}</span>
-        </div>
-    );
-}
-
-// Item 10/11: Back + Continue; Continue gets a ring once the step is done (and touched).
-function WizardNav({ step, maxStep, nextPulses, onBack, onNext, busy }: { step: number; maxStep: number; nextPulses: boolean; onBack: () => void; onNext: () => void; busy?: boolean }) {
-    const isLast = step >= maxStep;
-    return (
-        <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-card border border-white bg-white/95 p-3 shadow-raised backdrop-blur">
-            <button onClick={onBack} disabled={step <= 1} className="inline-flex h-11 items-center gap-1.5 rounded-card border border-slate-200 px-4 text-sm font-black text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
-                <ArrowRight className="h-4 w-4 rotate-180" /> Back
-            </button>
-            <div className="flex items-center gap-2">
-                <button onClick={onNext} disabled={busy} className={cx("inline-flex h-11 items-center gap-1.5 rounded-card bg-brand px-5 text-sm font-black text-white transition hover:bg-brand-hover disabled:cursor-wait disabled:opacity-60", nextPulses && "ring-2 ring-brand/40 ring-offset-2")}>
-                    {isLast ? (busy ? "Saving..." : <><Check className="h-4 w-4" /> Launch Automation</>) : (<>Continue <ArrowRight className="h-4 w-4" /></>)}
-                </button>
-            </div>
         </div>
     );
 }
@@ -4616,23 +4579,20 @@ function SuggestedKeywordButton({ keyword, selected, onClick }: { keyword: strin
     );
 }
 
+// Rows are <label>s pointing at the switch, so clicking the text still toggles
+// without nesting a button inside a button.
 function ToggleMini({ label, active, onClick }: { label: string; active: boolean; onClick?: () => void }) {
+    const id = useId();
     return (
-        <button type="button" onClick={onClick} className="mt-3 flex w-full items-center justify-between rounded-control bg-slate-50 px-3 py-2 text-left transition hover:bg-slate-100">
+        <label htmlFor={id} className="mt-3 flex w-full cursor-pointer items-center justify-between rounded-control bg-slate-50 px-3 py-2 text-left transition hover:bg-slate-100">
             <span className="text-xs font-black text-slate-600">{label}</span>
-            <span className={cx("h-5 w-9 rounded-full p-0.5 transition", active ? "bg-brand" : "bg-slate-200")}>
-                <span className={cx("block h-4 w-4 rounded-full bg-white transition", active && "translate-x-4")} />
-            </span>
-        </button>
+            <ToggleSwitch id={id} active={active} onClick={() => onClick?.()} label={label} />
+        </label>
     );
 }
 
-function ToggleSwitch({ active, onClick, label = "Toggle setting", disabled }: { active: boolean; onClick: () => void; label?: string; disabled?: boolean }) {
-    return (
-        <button type="button" role="switch" aria-checked={active} aria-label={label} onClick={onClick} disabled={disabled} aria-busy={disabled || undefined} className={cx("h-6 w-11 rounded-full p-0.5 transition disabled:cursor-wait disabled:opacity-60", active ? "bg-brand" : "bg-slate-200")}>
-            <span className={cx("block h-5 w-5 rounded-full bg-white shadow-rest transition", active && "translate-x-5")} />
-        </button>
-    );
+function ToggleSwitch({ active, onClick, label = "Toggle setting", disabled, id }: { active: boolean; onClick: () => void; label?: string; disabled?: boolean; id?: string }) {
+    return <SquishSwitch id={id} checked={active} onChange={() => onClick()} ariaLabel={label} disabled={disabled} className={disabled ? "cursor-wait opacity-60" : undefined} />;
 }
 
 function SmallBadge({ label, tone }: { label: string; tone: "purple" | "gold" | "green" | "gray" }) {
@@ -5010,13 +4970,15 @@ function ContactsPage({
                         <div className="flex flex-col gap-3 border-t border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-sm font-bold text-slate-500">{rangeStart}-{rangeEnd} of {filteredContacts.length}</p>
                             <div className="flex flex-wrap items-center gap-2">
-                                <select
-                                    value={rowsPerPage}
-                                    onChange={(event) => setRowsPerPage(Number(event.target.value))}
-                                    className="h-9 rounded-control border border-slate-200 bg-white px-3 text-xs font-black text-slate-600 outline-none focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
-                                >
-                                    {[5, 10, 20].map((count) => <option key={count} value={count}>{count} rows</option>)}
-                                </select>
+                                <GlideSelect
+                                    options={[5, 10, 20].map((count) => ({ value: String(count), label: `${count} rows` }))}
+                                    value={String(rowsPerPage)}
+                                    onChange={(value: string) => setRowsPerPage(Number(value))}
+                                    size="md"
+                                    menuWidth={120}
+                                    placement="top"
+                                    ariaLabel="Rows per page"
+                                />
                                 <button
                                     disabled={currentPage <= 1}
                                     onClick={() => setPage((prev) => Math.max(1, prev - 1))}
@@ -5079,15 +5041,7 @@ function ContactStatCard({ label, value, helper, icon, tone }: { label: string; 
 }
 
 function ContactSelect({ value, onChange, options }: { value: string; onChange: (value: string) => void; options: string[] }) {
-    return (
-        <select
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            className="h-11 rounded-card border border-slate-200 bg-white px-3 text-sm font-black text-slate-600 outline-none transition focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
-        >
-            {options.map((option) => <option key={option} value={option}>{option}</option>)}
-        </select>
-    );
+    return <SelectBox value={value} onChange={onChange} options={options} />;
 }
 
 // ManyChat-style contact tags, derived from real attributes (no separate tags column
@@ -7590,14 +7544,21 @@ function SettingsPage(props: {
                         </div>
                         <div className="mt-6 flex flex-col-reverse justify-center gap-2 sm:flex-row">
                             <SecondaryButton onClick={resetDeleteAccountFlow}>Cancel</SecondaryButton>
-                            <button
-                                type="button"
+                            {/* Press-and-hold is the final confirmation; it fires once the fill completes. */}
+                            <HoldButton
+                                onHold={requestAccountDeletion}
                                 disabled={deletingAccount || (deleteHasPassword ? !deletePassword.trim() : !deleteConfirm.trim())}
-                                onClick={requestAccountDeletion}
-                                className="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-rose-600 px-5 text-sm font-black text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                icon={<Trash2 className="h-4 w-4" />}
+                                doneIcon={<RefreshCw className="h-4 w-4 animate-spin" />}
+                                doneLabel="Deleting..."
+                                backgroundColor="rgb(255 241 242)"
+                                textColor="rgb(190 18 60)"
+                                fillColor="rgb(225 29 72)"
+                                radius={12}
+                                holdTime={1500}
                             >
-                                {deletingAccount ? <><RefreshCw className="h-4 w-4 animate-spin" /> Deleting...</> : <><Trash2 className="h-4 w-4" /> Delete account</>}
-                            </button>
+                                Hold to delete account
+                            </HoldButton>
                         </div>
                     </div>
                 </ModalShell>
@@ -7796,21 +7757,24 @@ function HelpPage({ query, openFaq, onQuery, onOpenFaq }: { query: string; openF
                                 <div className="space-y-8">
                                     <div>
                                         <label className={sectionLabel}>Select a Topic</label>
-                                        <div className={`relative border-b-2 pb-2 focus-within:border-brand transition-all duration-200 ${errors.includes('topic') ? 'border-red-500 border-b-2' : 'border-slate-950'}`}>
-                                            <select 
-                                                name="topic"
+                                        <div className={`w-fit rounded-control ${errors.includes('topic') ? 'ring-2 ring-red-500' : ''}`}>
+                                            <GlideSelect
+                                                options={[
+                                                    { value: "general", label: "General Question" },
+                                                    { value: "tech", label: "Technical Issue" },
+                                                    { value: "billing", label: "Billing & Subscription" },
+                                                    { value: "partner", label: "Partnership Inquiry" },
+                                                ]}
                                                 value={formData.topic}
-                                                onChange={handleInputChange}
-                                                required 
-                                                className="w-full bg-transparent text-sm font-medium text-slate-600 outline-none appearance-none cursor-pointer"
-                                            >
-                                                <option value="">Choose a topic...</option>
-                                                <option value="general">General Question</option>
-                                                <option value="tech">Technical Issue</option>
-                                                <option value="billing">Billing & Subscription</option>
-                                                <option value="partner">Partnership Inquiry</option>
-                                            </select>
-                                            <ChevronDown className="absolute right-0 top-1/2 -translate-y-1/2 h-5 w-5 pointer-events-none text-slate-400" />
+                                                onChange={(value: string) => {
+                                                    setFormData(prev => ({ ...prev, topic: value }));
+                                                    setErrors(prev => prev.filter(err => !err.includes('topic')));
+                                                }}
+                                                placeholder="Choose a topic..."
+                                                size="lg"
+                                                menuWidth={240}
+                                                ariaLabel="Topic"
+                                            />
                                         </div>
                                     </div>
 
@@ -8140,11 +8104,9 @@ function SearchBox({ value, onChange, placeholder, compact = false }: { value: s
 }
 
 function SelectBox({ value, onChange, options }: { value: string; onChange: (value: string) => void; options: string[] }) {
-    return (
-        <select value={value} onChange={(e) => onChange(e.target.value)} className="rounded-card border border-slate-200 bg-white px-4 py-2.5 text-sm font-black capitalize text-slate-700 outline-none transition focus:border-brand/40 focus:ring-4 focus:ring-brand/10">
-            {options.map((option) => <option key={option} value={option}>{option}</option>)}
-        </select>
-    );
+    // Labels are capitalized for display ("all" → "All"); values stay as passed.
+    const items = options.map((option) => ({ value: option, label: option.charAt(0).toUpperCase() + option.slice(1) }));
+    return <GlideSelect className="glide-select--block" options={items} value={value} onChange={onChange} size="lg" radius={14} menuWidth={220} ariaLabel={items.find((item) => item.value === value)?.label || "Select"} />;
 }
 
 function StatusBadge({ status }: { status: "Live" | "Paused" | "Draft" }) {
@@ -8237,9 +8199,7 @@ function ToggleRow({ title, copy, active, onClick }: { title: string; copy: stri
                 <h3 className="font-black">{title}</h3>
                 <p className="mt-1 text-sm font-medium text-slate-500">{copy}</p>
             </div>
-            <button type="button" aria-label={`Toggle ${title}`} onClick={onClick} className={cx("relative h-7 w-12 rounded-full transition", active ? "bg-brand" : "bg-slate-300")}>
-                <span className={cx("absolute top-1 h-5 w-5 rounded-full bg-white shadow-rest transition", active ? "left-6" : "left-1")} />
-            </button>
+            <ToggleSwitch active={active} onClick={onClick} label={`Toggle ${title}`} />
         </div>
     );
 }

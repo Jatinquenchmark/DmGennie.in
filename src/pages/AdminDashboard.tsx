@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { ErrorState, LoadingCard, SkeletonCard } from '@/components/Loading'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 
 type AdminSection = 'overview' | 'users' | 'automations' | 'contacts' | 'billing' | 'settings'
 
