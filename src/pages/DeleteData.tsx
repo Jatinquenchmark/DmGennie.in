@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { Trash2, Mail, Clock, CheckCircle } from 'lucide-react'
 import { Footer } from '@/components/Footer'
 import { PageHeader } from '@/components/PageHeader'
@@ -32,11 +33,28 @@ const steps = [
 ]
 
 export default function DeleteData() {
+  const [searchParams] = useSearchParams()
+  const confirmationCode = searchParams.get('code')
+
   return (
     <div className="premium-gradient min-h-screen text-foreground">
       <PageHeader />
 
       <main className="max-w-4xl mx-auto px-6 pb-16 pt-36">
+        {confirmationCode && (
+          <div className="mb-8 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-card flex items-start gap-3">
+            <CheckCircle className="w-5 h-5 text-emerald-500 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-foreground text-sm">Automated Data Deletion Confirmed</p>
+              <p className="text-muted-foreground text-sm mt-0.5">
+                Your Instagram tokens and connection data have been revoked and cleared. Confirmation code:{' '}
+                <code className="font-mono text-xs bg-card px-2 py-0.5 rounded border border-border">
+                  {confirmationCode}
+                </code>
+              </p>
+            </div>
+          </div>
+        )}
         {/* Header */}
         <div className="mb-12">
           <div className="inline-flex items-center gap-2 bg-red-500/10 text-red-500 text-sm font-semibold px-4 py-2 rounded-full mb-6">

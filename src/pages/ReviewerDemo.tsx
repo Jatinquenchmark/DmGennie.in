@@ -1,33 +1,55 @@
-import { CheckCircle, AlertCircle, MessageCircle, Zap, Instagram } from 'lucide-react'
+import { AlertCircle, Instagram, MessageCircle, Zap } from 'lucide-react'
 import { Footer } from '@/components/Footer'
 import { PageHeader } from '@/components/PageHeader'
+import { PermissionCard, ReviewerPermission } from '@/components/reviewer/PermissionCard'
+import { ReviewerTestStep, TestStepCard } from '@/components/reviewer/TestStepCard'
 
-const testSteps = [
+const REVIEW_PERMISSIONS: ReviewerPermission[] = [
+  {
+    permission: 'instagram_business_basic',
+    reason:
+      'Reads the connected Instagram Professional account profile (username, account ID, and media) so creators can view their connected account and posts in the dashboard.',
+  },
+  {
+    permission: 'instagram_business_manage_comments',
+    reason:
+      'Receives real-time comment webhook notifications for keyword matching and posts an automated public comment reply when configured by the creator.',
+  },
+  {
+    permission: 'instagram_business_manage_messages',
+    reason:
+      'Sends automated private Instagram Direct Messages (private replies to comments and DM keyword replies) to users who interact with the creator.',
+  },
+]
+
+const TEST_STEPS: ReviewerTestStep[] = [
   {
     step: '01',
     icon: <Instagram className="w-6 h-6" />,
-    title: 'Connect Instagram Account',
-    detail: `Go to Dashboard > Settings > click "Connect Instagram Account". You will be redirected to Meta's official OAuth page. Authorise DMGennie with the requested permissions.`,
+    title: 'Connect Instagram Professional Account',
+    detail:
+      'Go to Dashboard > Settings > click "Connect Instagram". You will be redirected to Instagram\'s official OAuth screen. Grant DMGennie the requested Instagram Business permissions.',
     permissions: [
-      'instagram_basic',
-      'instagram_manage_messages',
-      'instagram_manage_comments',
-      'pages_manage_metadata',
+      'instagram_business_basic',
+      'instagram_business_manage_comments',
+      'instagram_business_manage_messages',
     ],
   },
   {
     step: '02',
     icon: <Zap className="w-6 h-6" />,
-    title: 'Create a Keyword Trigger',
-    detail: `Go to Dashboard > Auto-Replies > click "Add Trigger". Enter a keyword (e.g. "link") and a DM reply message (e.g. "Here is the link: https://example.com"). Save the trigger.`,
-    note: 'The trigger is now active. Any user who comments "link" on your post will receive the configured DM.',
+    title: 'Configure Keyword Trigger & Public Reply',
+    detail:
+      'Go to Dashboard > Auto-Replies > click "Add Trigger". Enter a keyword (e.g. "link") and a DM reply message (e.g. "Here is the link: https://example.com"). Optionally set a Public Comment Reply in Settings (e.g. "Sent you a DM!").',
+    note: 'The trigger is now active and your Instagram account is subscribed to real-time comment and message webhooks.',
   },
   {
     step: '03',
     icon: <MessageCircle className="w-6 h-6" />,
-    title: 'Test the Comment-to-DM Flow',
-    detail: `Post anything on your connected Instagram account. Comment the keyword you configured (e.g. "link") on that post from a different Instagram account. Within seconds, that account should receive a DM with your configured reply.`,
-    note: `DM delivery depends on the commenter having their DMs open. If closed, a public comment reply is posted instead.`,
+    title: 'Test the End-to-End Comment-to-DM Flow',
+    detail:
+      'Comment the configured keyword (e.g. "link") on a post on your connected Instagram account from a second Instagram account. Within seconds, DMGennie receives the comment webhook, sends the private DM, posts the configured public comment reply, and logs the event in Dashboard > Activity.',
+    note: 'If the commenter has restricted DMs, DMGennie logs the status and posts the configured fallback public comment reply.',
   },
 ]
 
@@ -37,7 +59,6 @@ export default function ReviewerDemo() {
       <PageHeader />
 
       <main className="max-w-4xl mx-auto px-6 pb-16 pt-36">
-        {/* Header */}
         <div className="mb-12">
           <div className="inline-flex items-center gap-2 bg-accent-blue/10 text-accent-blue text-sm font-semibold px-4 py-2 rounded-full mb-6">
             Meta App Review — Reviewer Guide
@@ -47,99 +68,48 @@ export default function ReviewerDemo() {
           </h1>
           <p className="text-muted-foreground text-lg leading-relaxed max-w-2xl">
             This page is provided for Meta App Review. It explains what DMGennie does, which
-            permissions are used, and provides a step-by-step test flow for reviewers.
+            Instagram Business permissions are used, and provides a step-by-step test flow for reviewers.
           </p>
         </div>
 
-        {/* What is DMGennie */}
         <section className="mb-14 p-6 bg-card border border-border rounded-card shadow-rest">
           <h2 className="text-xl font-bold text-foreground mb-4">What is DMGennie?</h2>
           <p className="text-muted-foreground leading-relaxed mb-4">
             DMGennie is a customer engagement tool for Instagram creators and businesses. It enables
-            professional accounts to automatically send Instagram direct messages when a user comments
-            a specific keyword on their posts or reels.
+            Professional accounts to automatically reply to comments and send Instagram Direct Messages
+            when a user comments a specific keyword on their posts or reels.
           </p>
           <p className="text-muted-foreground leading-relaxed mb-4">
             <strong className="text-foreground">Example use case:</strong> A business posts &quot;Comment
-            LINK below to get our catalogue&quot;. When a user comments &quot;LINK&quot;, DMGennie automatically sends
-            them a private DM with the catalogue URL — saving the business from manually replying to
-            hundreds of comments.
+            LINK below to get our catalogue&quot;. When a user comments &quot;LINK&quot;, DMGennie receives
+            the comment webhook, sends them a private DM with the catalogue URL, and optionally posts
+            a public comment reply confirming the DM was sent.
           </p>
           <p className="text-muted-foreground leading-relaxed">
-            All messaging is performed via the official <strong className="text-foreground">Instagram
-              Messaging API (Graph API)</strong>. DMGennie does not use any unofficial methods or
-            third-party scraping tools.
+            All messaging and comment handling is performed via the official{' '}
+            <strong className="text-foreground">Instagram API with Instagram Login</strong>. DMGennie
+            does not use any unofficial methods or third-party scraping tools.
           </p>
         </section>
 
-        {/* Permissions Explained */}
         <section className="mb-14">
           <h2 className="text-2xl font-bold text-foreground mb-6">Permissions &amp; Why They Are Needed</h2>
           <div className="space-y-4">
-            {[
-              {
-                permission: 'instagram_basic',
-                reason: `To read the connected Instagram account's basic profile information (username, account ID) so we can display the connected account in the dashboard.`,
-              },
-              {
-                permission: 'instagram_manage_messages',
-                reason: 'To send private Instagram direct messages to users who comment on posts. This is the core functionality of DMGennie.',
-              },
-              {
-                permission: 'instagram_manage_comments',
-                reason: `To receive webhook notifications when a user comments on a post, and to post a public comment reply when a user's DMs are closed.`,
-              },
-              {
-                permission: 'pages_manage_metadata',
-                reason: 'Required to subscribe the connected Facebook Page to Instagram webhook events so we receive real-time comment notifications.',
-              },
-            ].map((p) => (
-              <div key={p.permission} className="flex items-start gap-4 p-4 bg-card border border-border rounded-control">
-                <div className="flex-shrink-0 w-2 h-2 rounded-full bg-accent-blue mt-2" />
-                <div>
-                  <code className="text-accent-blue font-mono text-sm font-semibold">{p.permission}</code>
-                  <p className="text-muted-foreground text-sm mt-1 leading-relaxed">{p.reason}</p>
-                </div>
-              </div>
+            {REVIEW_PERMISSIONS.map((item) => (
+              <PermissionCard key={item.permission} {...item} />
             ))}
           </div>
         </section>
 
-        {/* Test Steps */}
         <section className="mb-14">
           <h2 className="text-2xl font-bold text-foreground mb-8">Step-by-Step Test Flow</h2>
           <div className="space-y-8">
-            {testSteps.map((s) => (
-              <div key={s.step} className="flex gap-6">
-                <div className="flex-shrink-0 text-4xl font-extrabold text-accent-blue/20 leading-none mt-1 w-12 text-right">
-                  {s.step}
-                </div>
-                <div className="flex-1 pb-8 border-b border-border last:border-0">
-                  <div className="flex items-center gap-2 text-accent-blue mb-2">
-                    {s.icon}
-                    <h3 className="text-lg font-bold text-foreground">{s.title}</h3>
-                  </div>
-                  <p className="text-muted-foreground text-sm leading-relaxed mb-3">{s.detail}</p>
-                  {'permissions' in s && (
-                    <div className="flex flex-wrap gap-2 mt-2">
-                      {s.permissions.map((p) => (
-                        <code key={p} className="text-xs bg-accent-blue/10 text-accent-blue px-2 py-1 rounded-control font-mono">{p}</code>
-                      ))}
-                    </div>
-                  )}
-                  {'note' in s && s.note && (
-                    <div className="mt-3 flex items-start gap-2 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-control">
-                      <CheckCircle className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                      <p className="text-xs text-emerald-700 dark:text-emerald-400 leading-relaxed">{s.note}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
+            {TEST_STEPS.map((item) => (
+              <TestStepCard key={item.step} {...item} />
             ))}
           </div>
         </section>
 
-        {/* Test Credentials Note */}
         <div className="p-6 bg-amber-500/10 border border-amber-500/20 rounded-card mb-10">
           <div className="flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
@@ -147,19 +117,20 @@ export default function ReviewerDemo() {
               <h3 className="font-bold text-amber-700 dark:text-amber-400 mb-2">Test Account Requirements</h3>
               <ul className="text-sm text-amber-600/80 dark:text-amber-400/80 space-y-1 leading-relaxed">
                 <li>• The Instagram account must be a <strong>Professional account</strong> (Business or Creator).</li>
-                <li>• It must be linked to a <strong>Facebook Page</strong> to access Meta's API.</li>
-                <li>• The test commenter account must have DMs open for the DM delivery test.</li>
-                <li>• If test credentials are provided, use them at <a href="https://www.dmgennie.in/signup" className="underline">dmgennie.in/signup</a> to log in.</li>
+                <li>• No Facebook Page link is required—DMGennie connects directly via <strong>Instagram Login</strong>.</li>
+                <li>• The test commenter account must have DMs open for the private DM delivery test.</li>
+                <li>• Use the provided test credentials on the sign-in page to log in and test end-to-end.</li>
               </ul>
             </div>
           </div>
         </div>
 
-        {/* Support */}
         <div className="text-center">
           <p className="text-muted-foreground text-sm">
             Questions during review?{' '}
-            <a href="mailto:support@dmgennie.in" className="text-accent-blue hover:underline font-semibold">support@dmgennie.in</a>
+            <a href="mailto:support@dmgennie.in" className="text-accent-blue hover:underline font-semibold">
+              support@dmgennie.in
+            </a>
           </p>
         </div>
       </main>

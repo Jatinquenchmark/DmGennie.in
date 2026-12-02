@@ -12,6 +12,8 @@
     { "source": "/api/auth/instagram/callback", "destination": "/api/auth?action=callback" },
     { "source": "/api/auth/instagram/disconnect", "destination": "/api/auth?action=disconnect" },
     { "source": "/api/auth/instagram", "destination": "/api/auth?action=instagram" },
+    { "source": "/api/meta/data-deletion", "destination": "/api/auth?action=data-deletion" },
+    { "source": "/api/meta/deauthorize", "destination": "/api/auth?action=deauthorize" },
     { "source": "/auth/instagram/callback", "destination": "/api/auth?action=callback" },
     { "source": "/auth/instagram/disconnect", "destination": "/api/auth?action=disconnect" },
     { "source": "/auth/instagram", "destination": "/api/auth?action=instagram" },

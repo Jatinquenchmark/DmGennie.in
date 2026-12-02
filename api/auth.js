@@ -1,14 +1,16 @@
 import crypto from 'crypto';
 import axios from 'axios';
 import { supabase, getUserId, ensureSettings, cors } from '../server/supabaseApi.js';
+import {
+    API_VERSION,
+    INSTAGRAM_BUSINESS_SCOPES,
+    isValidInstagramRedirectUri,
+    subscribeInstagramWebhooks,
+    verifyMetaSignedRequest,
+    extractSignedRequest,
+    disconnectInstagramAccount,
+} from '../server/instagramApi.js';
 
-const API_VERSION = 'v25.0';
-const PRIMARY_INSTAGRAM_REDIRECT_URI = 'https://dm-gennie-in.vercel.app/auth/instagram/callback';
-const INSTAGRAM_BUSINESS_SCOPES = [
-    'instagram_business_basic',
-    'instagram_business_manage_comments',
-    'instagram_business_manage_messages',
-];
 const INSTAGRAM_AUTH_LIMIT = 10;
 const INSTAGRAM_AUTH_WINDOW_MS = 60 * 1000;
 // ponytail: per-instance in-memory limiter — resets on cold start and isn't shared
@@ -61,10 +63,6 @@ function getInstagramClientSecret() {
 
 function getInstagramRedirectUri() {
     return process.env.INSTAGRAM_REDIRECT_URI?.trim() || '';
-}
-
-function isValidInstagramRedirectUri(redirectUri) {
-    return redirectUri === PRIMARY_INSTAGRAM_REDIRECT_URI;
 }
 
 function redirectToInstagramSettings(res, params) {
@@ -309,6 +307,9 @@ async function instagramCallbackHandler(req, res) {
             return redirectToInstagramSettings(res, { error: 'database_save_failed' });
         }
 
+        const subResult = await subscribeInstagramWebhooks({ instagramUserId, accessToken });
+        console.log('[Instagram OAuth] Webhook subscription:', subResult.ok ? 'subscribed' : subResult.error);
+
         return redirectToInstagramSettings(res, { connected: 'true' });
     } catch (err) {
         console.error('[Instagram OAuth] Token exchange/profile/database failure:', err.response?.data || err.message);
@@ -322,30 +323,53 @@ async function disconnectHandler(req, res) {
     const userId = await getUserId(req);
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-    const fullDisconnect = {
-        page_access_token: '',
-        instagram_access_token: '',
-        instagram_account_id: '',
-        instagram_user_id: '',
-        instagram_username: '',
-        instagram_handle: '',
-        instagram_token_expires_at: null,
-        instagram_permissions: [],
-        instagram_connection_status: 'disconnected',
-        updated_at: new Date().toISOString(),
-    };
-    const { error } = await supabase.from('user_settings').update(fullDisconnect).eq('user_id', userId);
-    if (error) {
-        console.warn('[Instagram OAuth] Full disconnect failed, retrying legacy fields:', error.message);
-        await supabase.from('user_settings').update({
-            page_access_token: '',
-            instagram_account_id: '',
-            instagram_handle: '',
-            updated_at: new Date().toISOString(),
-        }).eq('user_id', userId);
+    await disconnectInstagramAccount(supabase, { userId });
+    return res.json({ success: true });
+}
+
+function getAppBaseUrl() {
+    return (process.env.APP_URL || process.env.FRONTEND_URL || 'https://dm-gennie-in.vercel.app').replace(/\/+$/, '');
+}
+
+async function deauthorizeHandler(req, res) {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+    const signedRequest = extractSignedRequest(req);
+    const payload = verifyMetaSignedRequest(signedRequest, [
+        process.env.INSTAGRAM_CLIENT_SECRET,
+        process.env.META_APP_SECRET,
+    ]);
+    if (!payload?.user_id) {
+        return res.status(400).json({ error: 'Invalid signed_request' });
     }
 
+    await disconnectInstagramAccount(supabase, { instagramUserId: String(payload.user_id) });
     return res.json({ success: true });
+}
+
+async function dataDeletionHandler(req, res) {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+    const signedRequest = extractSignedRequest(req);
+    const payload = verifyMetaSignedRequest(signedRequest, [
+        process.env.INSTAGRAM_CLIENT_SECRET,
+        process.env.META_APP_SECRET,
+    ]);
+    if (!payload?.user_id) {
+        return res.status(400).json({ error: 'Invalid signed_request' });
+    }
+
+    await disconnectInstagramAccount(supabase, { instagramUserId: String(payload.user_id) });
+    const confirmationCode = crypto
+        .createHash('sha256')
+        .update(`${payload.user_id}:${Date.now()}`)
+        .digest('hex')
+        .slice(0, 16);
+
+    return res.json({
+        url: `${getAppBaseUrl()}/delete-data?code=${confirmationCode}`,
+        confirmation_code: confirmationCode,
+    });
 }
 
 const MEDIA_GRADIENTS = [
@@ -478,6 +502,8 @@ export default async function handler(req, res) {
     if (action === 'instagram') return instagramAuthHandler(req, res);
     if (action === 'callback') return instagramCallbackHandler(req, res);
     if (action === 'disconnect') return disconnectHandler(req, res);
+    if (action === 'deauthorize') return deauthorizeHandler(req, res);
+    if (action === 'data-deletion') return dataDeletionHandler(req, res);
     if (action === 'profile') return profileHandler(req, res);
     if (action === 'media') return mediaHandler(req, res);
     return res.status(400).json({ error: 'Unsupported auth action.' });
